@@ -1,10 +1,6 @@
 %% Lav_figurer_og_tabeller.m
-% Laver rapportens figurer og LaTeX-tabeller ud fra resultaterne i workspace.
+% Laver figurerne og tabellerne til afsnit 3.3, 3.5 og 3.6.
 % Kør Analyser_resultater.m først.
-%   Afsnit 3.3: Rapportfigurer/OD/ (t_tb og SG mod OD for faste invertere)
-%   Afsnit 3.5: fig_3_5_SG_mod_paneler, fig_3_5_ttb_heatmap, fig_3_5_pareto_investering
-%               og Resultater/investeringstrin_fuld.tex
-%   Afsnit 3.6: fig_3_6_ttb_heatmap og Resultater/aarligt_forbrug.tex
 
 %% Indstillinger
 figMappe = 'Rapportfigurer';
@@ -18,9 +14,9 @@ husstande = unique(T.Husstand)';
 N_PV_v    = unique(T.N_PV)';
 N_bat_v   = unique(T.N_bat)';
 yB        = N_bat_v * E_modul;          % batterikapacitet [kWh]
-fOko      = [0.47 0.67 0.19];           % grøn: økonomisk optimum
+fOko      = [0.47 0.67 0.19];           % farve for økonomisk optimum
 tekstOko  = 'Økonomisk optimum (korteste t_{tb})';
-% Farver for batteri 0-30 kWh i Pareto-figuren (Okabe-Ito, let at skelne, også for farveblinde)
+% Farver for batteri 0-30 kWh i Pareto-figuren
 bFarver = [0 0 0; 0 0.447 0.698; 0.902 0.624 0; 0 0.620 0.451; ...
            0.800 0.475 0.655; 0.835 0.369 0; 0.337 0.706 0.914];
 
@@ -28,17 +24,15 @@ bFarver = [0 0 0; 0 0.447 0.698; 0.902 0.624 0; 0 0.620 0.451; ...
 skrivTrinTabel(It, fullfile(resMappe, 'investeringstrin_fuld.tex'), basisNiveau);
 skrivForbrugTabel(Ft, fullfile(resMappe, 'aarligt_forbrug.tex'), hForbrug);
 
-%% Afsnit 3.3: t_tb og SG mod OD for en fast inverter, én kurve pr. husstand
-% Antallet af paneler varieres. Anlæg over producentens grænse vises også,
-% og grænsen er markeret med en prikket linje.
-% Kolonner: inverter [kW], antal batterimoduler, størrelse, filnavn (som i rapporten)
+%% Afsnit 3.3: t_tb og SG mod OD for en fast inverter
+% Kolonner: inverter [kW], antal batterimoduler, størrelse, filnavn
 fig33 = {6, 0, 'ttb', 'Tilbagebetallingstid Inv=6kW; Bat=0kWh';
          6, 1, 'ttb', 'Tilbagebetallingstid Inv=6kW; Bat=5kWh';
          3, 0, 'ttb', 'Tilbagebetallingstid Inv=3kW; Bat=0kWh';
          6, 0, 'SG',  'Selvforsysningsgrad Inv=6kW; Bat=0kWh';
          6, 1, 'SG',  'Selvforsysningsgrad Inv=6kW; Bat=5kWh'};
 hFarver = [0.12 0.35 0.52; 0.93 0.49 0.19; 0.13 0.45 0.13; 0.06 0.62 0.85];
-hStreg  = {'-', '-', '-', '--'};       % husstand 4 stiplet, da den ofte ligger oven på husstand 3
+hStreg  = {'-', '-', '-', '--'};       % husstand 4 stiplet
 B33 = T_alle(T_alle.Niveau == basisNiveau & T_alle.N_PV > 0, :);
 for f = 1:size(fig33, 1)
     [acKW, nb, stoerrelse, filnavn] = fig33{f, :};
@@ -47,7 +41,7 @@ for f = 1:size(fig33, 1)
     else
         ODgraense = maxPV_hybrid_kW(hybrid_AC == acKW) / acKW;
     end
-    % Halv tekstbredde i rapporten (7,8 cm), så skriften bliver 9 pt
+    % Figurstørrelse 7,8 x 7 cm (halv tekstbredde)
     fig = figure('Color', 'w', 'Units', 'centimeters', 'Position', [2 2 7.8 7.0]);
     ax = axes(fig, 'FontSize', 9); hold(ax, 'on'); grid(ax, 'on'); box(ax, 'on');
     for h = husstande
@@ -76,13 +70,12 @@ for f = 1:size(fig33, 1)
     gemFig(fig, odMappe, filnavn);
 end
 
-%% Afsnit 3.5: SG mod antal paneler, én kurve pr. batteristørrelse (4.000 kWh)
-% Hver kombination af paneler og batteri bruger inverteren med kortest t_tb.
+%% Afsnit 3.5: SG mod antal paneler
 Bb  = Best(Best.Niveau == basisNiveau, :);
 BbG = Bb(Bb.Gyldig, :);
 bMarkoer = {'o', 's', '^', 'd', 'v', '>', 'p'};
-sgFarver = [0 0 0; 0 0.45 0.74; 0.30 0.75 0.93; 0.47 0.67 0.19; ...   % sort uden batteri,
-            0.93 0.69 0.13; 0.85 0.33 0.10; 0.64 0.08 0.18];          % derefter koldt til varmt
+sgFarver = [0 0 0; 0 0.45 0.74; 0.30 0.75 0.93; 0.47 0.67 0.19; ...
+            0.93 0.69 0.13; 0.85 0.33 0.10; 0.64 0.08 0.18];
 fig = figure('Color', 'w', 'Position', [100 100 1100 800]);
 tl = tiledlayout(fig, 2, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
 for h = husstande
@@ -101,7 +94,7 @@ end
 lg = legend(ax); lg.Layout.Tile = 'east'; title(lg, 'Batteri');
 gemFig(fig, figMappe, 'fig_3_5_SG_mod_paneler');
 
-%% Afsnit 3.5: heatmap for t_tb med det økonomiske optimum markeret (4.000 kWh)
+%% Afsnit 3.5: heatmap for t_tb
 fig = figure('Color', 'w', 'Position', [100 100 1100 800]);
 tl = tiledlayout(fig, 2, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
 for h = husstande
@@ -115,10 +108,7 @@ cb = colorbar(ax); cb.Layout.Tile = 'east'; cb.Label.String = 'Tilbagebetalingst
 lg = legend(hO, {tekstOko}, 'Orientation', 'horizontal'); lg.Layout.Tile = 'south';
 gemFig(fig, figMappe, 'fig_3_5_ttb_heatmap');
 
-%% Afsnit 3.5: SG mod total investering med Pareto-front og investeringstrin (4.000 kWh)
-% Punkterne er alle anlæg, farvet efter batteri. Linjen er Pareto-fronten, dvs.
-% de anlæg, hvor intet billigere anlæg har en højere SG. Store punkter med
-% sort kant er investeringstrinene fra tabellen, og den største er optimum.
+%% Afsnit 3.5: SG mod investering med Pareto-front og investeringstrin
 xTot = [0 10 * ceil(max(BbG.Ki) / 1e4)];
 fig = figure('Color', 'w', 'Position', [100 100 1100 800]);
 tl = tiledlayout(fig, 2, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
@@ -132,7 +122,7 @@ for h = husstande
     F = paretoFront(D);
     hF = plot(ax, F.Ki / 1000, 100 * F.SG, '-', 'Color', [0.2 0.2 0.2], 'LineWidth', 1.3);
 
-    % Investeringstrinene. Teksten står til venstre for punkterne, hvor der er plads.
+    % Investeringstrin
     Dt = sortrows(It(It.Husstand == h, :), 'Ekstra_investering_kr');
     yForrige = -Inf;
     for j = 1:height(Dt)
@@ -145,11 +135,11 @@ for h = husstande
         else
             plot(ax, x, y, 'o', 'MarkerSize', 8, 'MarkerFaceColor', fT, 'MarkerEdgeColor', 'k', 'LineWidth', 1.3);
         end
-        if X > 0       % over optimum: skråt op til venstre, skubbet så teksterne ikke overlapper
+        if X > 0
             yT = max(y + 4, yForrige + 4.5); yForrige = yT;
             text(ax, x - 2, yT, sprintf('+%d', X / 1000), 'HorizontalAlignment', 'right', ...
                 'FontSize', 9, 'FontWeight', 'bold');
-        elseif X < 0   % under optimum: vandret til venstre
+        elseif X < 0
             text(ax, x - 7, y, sprintf('%d', X / 1000), 'HorizontalAlignment', 'right', ...
                 'VerticalAlignment', 'middle', 'FontSize', 9, 'FontWeight', 'bold');
         end
@@ -159,7 +149,7 @@ for h = husstande
     xlabel(ax, 'Total investering [1.000 DKK]');
     ylabel(ax, 'Selvforsyningsgrad [%]');
 end
-% Forklaring: én farve pr. batteri, Pareto-front, investeringstrin og optimum
+% Forklaring
 hLeg = gobjects(1, numel(N_bat_v));
 for j = 1:numel(N_bat_v)
     hLeg(j) = scatter(ax, NaN, NaN, 40, bFarver(j, :), 'filled');
@@ -173,7 +163,7 @@ title(lg, 'Farve = batterikapacitet', 'FontWeight', 'normal');
 lg.Layout.Tile = 'south';
 gemFig(fig, figMappe, 'fig_3_5_pareto_investering');
 
-%% Afsnit 3.6: heatmap for t_tb for husstand hForbrug, ét felt pr. årligt forbrug
+%% Afsnit 3.6: heatmap for t_tb ved forskelligt forbrug
 fig = figure('Color', 'w', 'Position', [100 100 1100 800]);
 tl = tiledlayout(fig, 2, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
 for L = niveauerForbrug
@@ -189,11 +179,10 @@ gemFig(fig, figMappe, 'fig_3_6_ttb_heatmap');
 
 fprintf('Færdig. Figurer i "%s", LaTeX-tabeller i "%s".\n', figMappe, resMappe);
 
-%% ---------------- Hjælpefunktioner ----------------
+%% Funktioner
 
 function hO = tegnHeatmap(ax, D, opt, N_PV_v, N_bat_v, yB, konturer, farveskala, fOko)
-    % t_tb for alle kombinationer af paneler (x) og batteri (y) med konturlinjer.
-    % Det økonomiske optimum (opt) markeres med en grøn firkant.
+    % t_tb for alle kombinationer af paneler og batteri. Optimum markeres.
     hold(ax, 'on');
     M = nan(numel(N_bat_v), numel(N_PV_v));
     for r = 1:height(D)
@@ -205,20 +194,20 @@ function hO = tegnHeatmap(ax, D, opt, N_PV_v, N_bat_v, yB, konturer, farveskala,
     hO = plot(ax, opt.N_PV, opt.Batteri_kWh, 's', 'MarkerSize', 10, 'MarkerFaceColor', fOko, 'MarkerEdgeColor', 'k');
     axis(ax, 'xy'); axis(ax, 'tight'); box(ax, 'on');
     caxis(ax, farveskala);
-    colormap(ax, flipud(parula));      % kort t_tb = gul, lang t_tb = blå
+    colormap(ax, flipud(parula));
     yticks(ax, yB);
     xlabel(ax, 'Antal solcellepaneler');
     ylabel(ax, 'Batterikapacitet [kWh]');
 end
 
 function F = paretoFront(D)
-    % Anlæggene, hvor intet billigere (eller lige så dyrt) anlæg har en højere SG
+    % Anlæg, hvor intet billigere anlæg har en højere SG
     D = sortrows(D, {'Ki', 'SG'}, {'ascend', 'descend'});
     F = D(D.SG > [-Inf; cummax(D.SG(1:end-1))], :);
 end
 
 function skrivTrinTabel(R, fil, niveau)
-    % Tabellen med investeringstrinene i afsnit 3.5
+    % Tabel med investeringstrin (afsnit 3.5)
     fid = fopen(fil, 'w', 'n', 'UTF-8');
     fprintf(fid, '%% Lavet af Lav_figurer_og_tabeller.m\n');
     fprintf(fid, '\\begin{table}[H]\n    \\centering\n    \\footnotesize\n    \\setlength{\\tabcolsep}{3pt}\n');
@@ -248,7 +237,7 @@ function skrivTrinTabel(R, fil, niveau)
 end
 
 function skrivForbrugTabel(R, fil, h)
-    % Tabellen med det økonomiske optimum ved forskelligt årligt forbrug i afsnit 3.6
+    % Tabel med økonomisk optimum ved forskelligt forbrug (afsnit 3.6)
     R = sortrows(R, 'Niveau');
     fid = fopen(fil, 'w', 'n', 'UTF-8');
     fprintf(fid, '%% Lavet af Lav_figurer_og_tabeller.m\n');
@@ -270,7 +259,7 @@ function skrivForbrugTabel(R, fil, h)
 end
 
 function s = komma(x, n)
-    % Tal med decimalkomma. Uden n: så få decimaler som muligt (3,6 eller 6)
+    % Tal med decimalkomma
     if nargin < 2, s = num2str(x); else, s = sprintf(['%.' num2str(n) 'f'], x); end
     s = strrep(s, '.', ',');
 end

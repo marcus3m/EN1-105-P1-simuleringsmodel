@@ -1,11 +1,9 @@
 %% Analyser_resultater.m
-% Læser simuleringsresultater.csv og finder for hver husstand og hvert
-% forbrugsniveau:
-%   1) den bedste inverter (kortest t_tb) for hver kombination af paneler og batteri
-%   2) det økonomiske optimum, dvs. anlægget med kortest t_tb
-%   3) investeringstrinene: anlægget med højest SG, når investeringen højst
-%      må være X DKK større eller mindre end i det økonomiske optimum
-% Bagefter laves figurer og LaTeX-tabeller med Lav_figurer_og_tabeller.m.
+% Finder ud fra simuleringsresultater.csv:
+%   1) inverteren med kortest t_tb for hver kombination af paneler og batteri
+%   2) det økonomiske optimum (kortest t_tb)
+%   3) investeringstrinene (højest SG for en given ekstra investering)
+% Kør Lav_figurer_og_tabeller.m bagefter.
 
 %% Indstillinger
 csvFil          = 'simuleringsresultater.csv';
@@ -14,32 +12,29 @@ tabelTrin       = [-20000 -10000 0 10000 20000 30000 40000]; % investeringstrin 
 hForbrug        = 3;                                        % husstanden i afsnit 3.6
 niveauerForbrug = [3000 4000 6000 8000];                    % forbrugsniveauer i afsnit 3.6 [kWh]
 
-% Inverterne i samme rækkefølge som i modellen [kW] og maks. PV-effekt fra databladene [kW]
+% Invertere [kW] i samme rækkefølge som i modellen og maks. PV-effekt fra databladene [kW]
 streng_AC       = [3 5 6 8 12 20 30];
 hybrid_AC       = [3.6 6 10 15 17 20 25 30];
-maxPV_streng_kW = [4.5 7.5 9 12 18 30 45];     % 1,5 x AC
-maxPV_hybrid_kW = [7.2 12 20 30 34 40 50 60];  % 2 x AC
+maxPV_streng_kW = [4.5 7.5 9 12 18 30 45];
+maxPV_hybrid_kW = [7.2 12 20 30 34 40 50 60];
 
 %% Indlæs resultaterne
 T_alle = readtable(csvFil);
-% Anlæg uden besparelse har ingen gyldig tilbagebetalingstid
+% Anlæg uden besparelse har ingen tilbagebetalingstid
 T_alle.Gyldig = isfinite(T_alle.ttb) & T_alle.ttb > 0 & T_alle.B > 0;
 
-% Resten af analysen bruger kun anlæg, hvor panelerne ikke giver mere end
-% inverterens maks. PV-effekt. T_alle bruges kun til figurerne i afsnit 3.3.
+% Fjern anlæg, hvor kWp er over inverterens maks. PV-effekt (T_alle bruges i afsnit 3.3)
 maxPV = zeros(height(T_alle), 1);
 s = T_alle.N_bat == 0;
 maxPV(s)  = maxPV_streng_kW(T_alle.Inv_nr(s));
 maxPV(~s) = maxPV_hybrid_kW(T_alle.Inv_nr(~s));
 T = T_alle(T_alle.kWp <= maxPV + 1e-9, :);
 
-%% Årlig solcelleproduktion pr. kWp (bruges i diskussionen)
+%% Årlig produktion pr. kWp (diskussionen)
 ePV = median(T.E_PV_kWh(T.N_PV > 0) ./ T.kWp(T.N_PV > 0));
 fprintf('Solcelleproduktion: %.0f kWh/kWp/år før inverteren, %.0f efter (97,2 %%)\n\n', ePV, 0.972 * ePV);
 
-%% 1) Bedste inverter for hver kombination af paneler og batteri
-% Anlæggene sorteres efter t_tb (ugyldige sidst), og den første række for
-% hver kombination beholdes.
+%% 1) Inverteren med kortest t_tb for hver kombination af paneler og batteri
 score = T.ttb;
 score(~T.Gyldig) = Inf;
 [~, ord] = sort(score);
@@ -55,7 +50,7 @@ for h = unique(T.Husstand)'
     It = [It; investeringsTrin(D, tabelTrin)]; %#ok<AGROW>
 end
 
-%% Økonomisk optimum for husstand hForbrug ved hvert forbrugsniveau (afsnit 3.6)
+%% Økonomisk optimum for husstand 3 ved hvert forbrug (afsnit 3.6)
 Ft = table();
 for L = niveauerForbrug
     D  = BestG(BestG.Niveau == L & BestG.Husstand == hForbrug, :);
@@ -68,11 +63,10 @@ kolonner = {'Niveau', 'Husstand', 'Ekstra_investering_kr', 'N_PV', 'kWp', 'Batte
 disp('Investeringstrin ved 4.000 kWh (afsnit 3.5):'); disp(It(:, kolonner));
 disp('Økonomisk optimum ved forskelligt årligt forbrug (afsnit 3.6):'); disp(Ft(:, kolonner));
 
-%% Hjælpefunktion
+%% Funktion
 function R = investeringsTrin(D, trin)
-    % D: alle anlæg for én husstand og ét forbrugsniveau (med den bedste inverter).
-    % For hvert trin X findes anlægget med højest SG, når investeringen højst er
-    % X DKK større end i det økonomiske optimum. Ved X = 0 er det optimum selv.
+    % For hvert trin X: anlægget med højest SG, når investeringen højst er X DKK
+    % større end i det økonomiske optimum. X = 0 er det økonomiske optimum.
     [~, iOko] = min(D.ttb);
     oko = D(iOko, :);
     R = table();
@@ -80,10 +74,10 @@ function R = investeringsTrin(D, trin)
         if X == 0
             d = oko;
         else
-            K = D(D.Ki <= oko.Ki + X + 1e-6, :);              % anlæg inden for budgettet
-            if X > 0, K = K(K.SG >= oko.SG - 1e-12, :); end    % mere investering skal give mindst samme SG
+            K = D(D.Ki <= oko.Ki + X + 1e-6, :);
+            if X > 0, K = K(K.SG >= oko.SG - 1e-12, :); end
             if isempty(K), continue; end
-            K = sortrows(K, {'SG', 'ttb'}, {'descend', 'ascend'});   % højest SG, ved lighed kortest t_tb
+            K = sortrows(K, {'SG', 'ttb'}, {'descend', 'ascend'});
             d = K(1, :);
         end
         d.Ekstra_investering_kr = X;

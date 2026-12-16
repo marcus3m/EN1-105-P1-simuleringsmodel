@@ -1,13 +1,8 @@
 %% Koer_simuleringer.m
-% Kører Overordnetmodel_Master (modellen med fire husstande) for alle
-% kombinationer af solcellepaneler, batterimoduler og invertere ved fire
-% årlige forbrug. Resultaterne gemmes i simuleringsresultater.csv med én
-% række pr. husstand pr. kørsel.
-%
-% Kør først Parametre.m, Variable_tariffer.m og Import_af_data.m.
-% Kræver Parallel Computing Toolbox (parsim).
-% Scriptet kan stoppes og startes igen. Kørsler, der allerede står i
-% CSV-filen, springes over.
+% Kører modellen for alle kombinationer af paneler, batterimoduler og
+% invertere ved fire årlige forbrug og gemmer resultaterne i en CSV-fil.
+% Kør Parametre.m, Variable_tariffer.m og Import_af_data.m først.
+% Kørsler, der allerede er i CSV-filen, springes over.
 
 %% Indstillinger
 mdl    = 'Overordnetmodel_Master';
@@ -18,20 +13,18 @@ N_bat_liste = 0:6;       % antal batterimoduler
 P_panel     = 0.460;     % kWp pr. panel
 E_modul     = 5;         % kWh pr. batterimodul
 
-% Inverterne i samme rækkefølge som i modellen [kW] og maks. PV-effekt fra databladene [kW]
-streng_AC       = [3 5 6 8 12 20 30];          % strenginvertere (bruges uden batteri)
-hybrid_AC       = [3.6 6 10 15 17 20 25 30];   % hybridinvertere (bruges med batteri)
-maxPV_streng_kW = [4.5 7.5 9 12 18 30 45];     % 1,5 x AC
-maxPV_hybrid_kW = [7.2 12 20 30 34 40 50 60];  % 2 x AC
+% Invertere [kW] i samme rækkefølge som i modellen og maks. PV-effekt fra databladene [kW]
+streng_AC       = [3 5 6 8 12 20 30];          % uden batteri
+hybrid_AC       = [3.6 6 10 15 17 20 25 30];   % med batteri
+maxPV_streng_kW = [4.5 7.5 9 12 18 30 45];
+maxPV_hybrid_kW = [7.2 12 20 30 34 40 50 60];
 
-basisNiveau      = 4000;                   % kWh, som Import_af_data.m skalerer forbruget til
-forbrugsNiveauer = [4000 3000 6000 8000];  % årligt forbrug [kWh]
-elbil = 1.96 * (mod((0:8759)', 24) < 4);   % elbilens opladning i husstand 4, kl. 00-04 [kWh/h]
-fastRestart = 'on';                        % hurtigere. Sæt til 'off', hvis forbrugstjekket fejler
+basisNiveau      = 4000;                   % årligt forbrug i Import_af_data.m [kWh]
+forbrugsNiveauer = [4000 3000 6000 8000];  % [kWh]
+fastRestart      = 'on';
 
-%% Liste over anlæg: [N_PV N_bat Inv_nr]
-% Kun invertere, hvor panelerne ikke giver mere end inverterens maks. PV-effekt.
-% Uden paneler er inverteren ligegyldig, så der bruges inverter nr. 1.
+%% Liste over anlæg [N_PV N_bat Inv_nr]
+% Kun invertere, hvor anlæggets kWp ikke er over inverterens maks. PV-effekt
 anlaeg = zeros(0, 3);
 for nb = N_bat_liste
     if nb == 0, maxPV = maxPV_streng_kW; else, maxPV = maxPV_hybrid_kW; end
@@ -42,8 +35,8 @@ for nb = N_bat_liste
     end
 end
 
-% Afsnit 3.3 viser tre faste invertere op til OD = 2,7, også over grænsen.
-% Kolonner: [N_bat; Inv_nr] = 3 kW og 6 kW streng uden batteri, 6 kW hybrid med 5 kWh
+% Til afsnit 3.3: 3 kW og 6 kW strenginverter uden batteri og 6 kW hybridinverter
+% med 5 kWh batteri, op til OD = 2,7
 ekstra33 = zeros(0, 3);
 for k = [0 0 1; 1 3 2]
     nb = k(1); iv = k(2);
@@ -62,17 +55,14 @@ else
 end
 
 %% Kør simuleringerne
-forbrug0 = {ForbrugTime_ts1, ForbrugTime_ts2, ForbrugTime_ts3, ForbrugTime_ts4};   % 4.000 kWh
+forbrug0 = {ForbrugTime_ts1, ForbrugTime_ts2, ForbrugTime_ts3, ForbrugTime_ts4};
 load_system(mdl);
 
 for L = forbrugsNiveauer
-    % Forbruget skaleres til L kWh. I husstand 4 skaleres kun grundforbruget, ikke elbilen.
-    f = L / basisNiveau;
+    % Forbruget skaleres til L kWh
     forbrug = cell(1, 4);
     for h = 1:4
-        x = forbrug0{h}.Data;
-        if h == 4, x = (x - elbil) * f + elbil; else, x = x * f; end
-        forbrug{h} = timeseries(x, forbrug0{h}.Time);
+        forbrug{h} = timeseries(forbrug0{h}.Data * L / basisNiveau, forbrug0{h}.Time);
     end
 
     liste = anlaeg;
@@ -80,7 +70,7 @@ for L = forbrugsNiveauer
     liste = liste(~ismember([repmat(L, size(liste, 1), 1) liste], faerdig, 'rows'), :);
     fprintf('Niveau %d kWh: %d anlæg mangler\n', L, size(liste, 1));
 
-    % 100 kørsler ad gangen, så hukommelsen ikke løber fuld
+    % 100 kørsler ad gangen
     for b = 1:100:size(liste, 1)
         idx = b:min(b + 99, size(liste, 1));
         clear in
@@ -117,7 +107,7 @@ for L = forbrugsNiveauer
             end
         end
 
-        % Tjek at hver kørsel har brugt det rigtige forbrug: SVG * E_PV / SG = årsforbrug
+        % Tjek af forbruget: SVG * E_PV / SG skal give årsforbruget
         ok = R.SG > 0;
         if any(abs(R.SVG(ok) .* R.E_PV_kWh(ok) ./ R.SG(ok) ./ R.Aarsforbrug_kWh(ok) - 1) > 0.01)
             error('Nogle kørsler har brugt forkert forbrug. Sæt fastRestart = ''off'' og kør igen.');
@@ -128,15 +118,15 @@ for L = forbrugsNiveauer
         else
             writetable(R, csvFil);
         end
-        Simulink.sdi.clear;    % tømmer Simulation Data Inspector, så hukommelsen ikke fyldes op
+        Simulink.sdi.clear;
         fprintf('  %d af %d kørsler gemt\n', idx(end), size(liste, 1));
     end
 end
 fprintf('Færdig. Kør Analyser_resultater.m.\n');
 
-%% Hjælpefunktion
+%% Funktion
 function v = sidste(ds, navn)
-    % Værdien af et logget signal ved slutningen af året
+    % Sidste værdi af et logget signal
     e = ds.getElement(navn);
     if isa(e, 'Simulink.SimulationData.Dataset'), e = e.getElement(1); end
     v = double(e.Values.Data(end));
