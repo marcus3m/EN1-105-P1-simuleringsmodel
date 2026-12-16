@@ -59,7 +59,7 @@ forbrug0 = {ForbrugTime_ts1, ForbrugTime_ts2, ForbrugTime_ts3, ForbrugTime_ts4};
 load_system(mdl);
 
 for L = forbrugsNiveauer
-    % Forbruget skaleres til L kWh
+    % Forbruget skaleres med L / 4.000 (husstand 1-3 får L kWh, husstand 4 har elbilen oveni)
     forbrug = cell(1, 4);
     for h = 1:4
         forbrug{h} = timeseries(forbrug0{h}.Data * L / basisNiveau, forbrug0{h}.Time);
@@ -95,6 +95,9 @@ for L = forbrugsNiveauer
             end
             if nb == 0, AC = streng_AC(iv); typ = "streng"; else, AC = hybrid_AC(iv); typ = "hybrid"; end
             ds  = out(k).logsout;
+            if abs(sidste(ds, 'Inv_kW') - AC) > 1e-6
+                error('Inverteren i modellen passer ikke med streng_AC/hybrid_AC i scriptet.');
+            end
             EPV = sidste(ds, 'E_{PV} akkumuleret');
             for h = 1:4
                 n  = num2str(h);
@@ -107,6 +110,7 @@ for L = forbrugsNiveauer
             end
         end
 
+        if isempty(R), continue; end
         % Tjek af forbruget: SVG * E_PV / SG skal give årsforbruget
         ok = R.SG > 0;
         if any(abs(R.SVG(ok) .* R.E_PV_kWh(ok) ./ R.SG(ok) ./ R.Aarsforbrug_kWh(ok) - 1) > 0.01)
